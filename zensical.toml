@@ -133,7 +133,8 @@ Architecture = [
     "architecture/class-relationships.md",
     "architecture/task-lifecycle.md",
     "architecture/registry-and-ports.md",
-    "architecture/configuration.md"
+    "architecture/configuration.md",
+    "architecture/adr.md"
 ]
 
 [[nav]]

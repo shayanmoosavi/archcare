@@ -44,6 +44,15 @@ below for the other pages of this section.
 
     [:material-application-braces-outline: Tour the models](configuration.md){ .md-button .md-button--primary }
 
+- :material-file-document-check-outline:{ .lg .middle } **Architecture decisions**
+
+    ***
+
+    The decisions behind the layout: layering, dependency injection, ports,
+    typed results, scheduling, recovery, and the invariants that keep them intact.
+
+    [:material-text-box-search: Read the ADRs](adr.md){ .md-button .md-button--primary }
+
 </div>
 
 ## The layered architecture
