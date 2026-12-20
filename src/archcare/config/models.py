@@ -444,6 +444,7 @@ class IgnoredServicesConfig(BaseModel):
         return service_name in self.services
 
 
+# TODO: refactor all of the setting models to a dedicated file
 class MirrorlistSettings(BaseModel):
     """
     Settings for `mirrorlist-update` task
@@ -1005,6 +1006,89 @@ class SystemUpdateSettings(BaseModel):
     )
 
 
+class JournalCleanupSettings(BaseModel):
+    """
+    Settings for `journal-cleanup` task.
+
+    Controls the systemd journal vacuum performed by the `journal-cleanup` task: how much history
+    is kept, whether the active journal file is rotated first, and the disk usage below which
+    the task decides there is nothing worth reclaiming.
+
+    Attributes:
+        vacuum_days (int): Remove journal entries older than this many days, passed to `journalctl`
+            as `--vacuum-time=<vacuum_days>d`. (Range: >= 1 | Default: 7)
+
+            The lower bound is `1` rather than `0` because `--vacuum-time=0d` purges the
+            whole journal, including the current boot's entries. With the default of `7` one week of
+            history survives, which is enough to investigate a recent failure.
+
+        rotate_first (bool): Rotate active journal files before vacuuming, adding `--rotate` ahead
+            of the vacuum switch. (Default: `True`)
+
+            Rotation closes the journal file currently being written so the vacuum can reclaim it
+            as well. Without it the active file survives the vacuum, and the space actually freed
+            is smaller than the total reported by `journalctl --disk-usage`.
+
+        min_usage_mb (int): Skip the task when the journal uses less than this many MiB.
+            (Range: >= 0 | Default: 100)
+
+            Serves as the `should_run()` gate, measured with `journalctl --disk-usage`.
+            A value of `0` disables the gate: the task then vacuums on every run as long as
+            the journal is persistent.
+
+    Example Configurations:
+        ```toml title="settings.toml"
+        # Default: keep one week of history, rotate first, skip below 100 MiB
+        [journal_cleanup]
+        vacuum_days = 7
+        rotate_first = true
+        min_usage_mb = 100
+
+        # Aggressive: keep only a single day, still rotate first, act on any usage
+        [journal_cleanup]
+        vacuum_days = 1
+        rotate_first = true
+        min_usage_mb = 0
+
+        # Conservative: keep a month of history and leave small journals alone
+        [journal_cleanup]
+        vacuum_days = 30
+        rotate_first = false
+        min_usage_mb = 500
+        ```
+
+    Validation:
+        - `vacuum_days` must be >= 1
+        - `min_usage_mb` must be >= 0
+
+    Integration:
+        - `journal-cleanup` task reads these via `self.settings.journal_cleanup`
+        - `vacuum_days` and `rotate_first` map directly onto a single
+          `journalctl [--rotate] --vacuum-time=<vacuum_days>d` call
+        - `min_usage_mb` is compared against `journalctl --disk-usage` in `should_run()`
+
+    See also:
+        - [`SystemUpdateSettings`][]: System update-specific settings
+        - [`HealthCheckSettings`][]: Health check threshold settings
+        - [`MaintenanceCheckSettings`][]: Maintenance check-specific settings
+    """
+
+    vacuum_days: int = Field(
+        default=7,
+        ge=1,
+        description="Remove journal entries older than this many days",
+    )
+    rotate_first: bool = Field(
+        default=True,
+        description="Rotate active journal files before vacuuming",
+    )
+    min_usage_mb: int = Field(
+        default=100,
+        ge=0,
+        description="Skip when the journal uses less than this many MiB (0 disables the gate)",
+    )
+
+
 class AppSettings(BaseModel):
     """
     Application-wide settings
@@ -1027,6 +1111,7 @@ class AppSettings(BaseModel):
         maintenance_check (MaintenanceCheckSettings): Maintenance check settings
         health_check (HealthCheckSettings): Health check threshold settings
         system_update (SystemUpdateSettings): System update settings
+        journal_cleanup (JournalCleanupSettings): Journal cleanup settings
 
     Methods:
         home_dir: *(property)* User's home directory
@@ -1066,6 +1151,11 @@ class AppSettings(BaseModel):
         swap_warning_percent = 50
         disk_critical_percent = 90
         disk_warning_percent = 80
+
+        [journal_cleanup]
+        vacuum_days = 7
+        rotate_first = true
+        min_usage_mb = 100
         ```
 
     Validation:
@@ -1130,6 +1220,13 @@ class AppSettings(BaseModel):
     system_update: SystemUpdateSettings = Field(
         default_factory=SystemUpdateSettings,
         description="Settings for system update task",
+    )
+
+    # journal cleanup specific settings
+    # This corresponds to the [journal_cleanup] section in the settings.toml file
+    journal_cleanup: JournalCleanupSettings = Field(
+        default_factory=JournalCleanupSettings,
+        description="Journal cleanup settings",
     )
 
     # Paths
