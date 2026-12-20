@@ -60,6 +60,7 @@ Public API:
     - [`FailedServicesDetails`][]: Details payload of the `failed-services` task.
     - [`HealthCheckDetails`][]: Details payload of the `health-check` task.
     - [`HealthCheckSummary`][]: Aggregated health metrics snapshot.
+    - [`JournalCleanupDetails`][]: Details payload of the `journal-cleanup` task.
     - [`MaintenanceCheckDetails`][]: Details payload of the `maintenance-check` task.
     - [`MaintenanceCheckSummary`][]: Aggregated counts/message for maintenance issues.
     - [`MirrorlistUpdateDetails`][]: Details payload of the `mirrorlist-update` task.
@@ -90,6 +91,7 @@ from .task_details import (
     FailedServicesDetails,
     HealthCheckDetails,
     HealthCheckSummary,
+    JournalCleanupDetails,
     MaintenanceCheckDetails,
     MaintenanceCheckSummary,
     MirrorlistUpdateDetails,
@@ -104,6 +106,7 @@ __all__ = [
     "HealthCheckDetails",
     "HealthCheckSummary",
     "IssueSeverity",
+    "JournalCleanupDetails",
     "MaintenanceCheckDetails",
     "MaintenanceCheckSummary",
     "MaintenanceIssue",

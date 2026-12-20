@@ -13,6 +13,7 @@ Each task type has a dedicated details class:
 - `MirrorlistUpdateDetails`: Mirrorlist update results with before/after comparison
 - `MaintenanceCheckDetails`: Scheduled task status with severity categorization
 - `SystemUpdateDetails`: Full system upgrade results (repo + AUR, removals, cache cleanup)
+- `JournalCleanupDetails`: Journal rotation/vacuum outcome with before/after disk usage
 
 These frozen dataclasses ensure immutability and type safety throughout the
 execution pipeline.
@@ -604,3 +605,56 @@ class SystemUpdateDetails:
     pacnew_files: list[str] = field(default_factory=list)
     pre_update_snapshot_id: int | None = None
     cache_freed_bytes: int | None = None
+
+
+@dataclass(frozen=True)
+class JournalCleanupDetails:
+    """
+    Details produced by
+    [`JournalCleanupTask.execute`][archcare.tasks.journal_cleanup.JournalCleanupTask.execute].
+
+    Captures what the journal rotation and vacuum actually did, including how much disk space
+    it reclaimed. The usage figures are best-effort snapshots taken around the privileged
+    `journalctl` call: the journal can be unreadable (no persistent storage, unparsable output),
+    which is a reporting limitation rather than a cleanup failure.
+
+    Attributes:
+        vacuum_days (int): Retention window passed to `journalctl` as
+            `--vacuum-time=<vacuum_days>d`. Defaults to `7`.
+        rotated (bool): Whether the active journal file was rotated (`journalctl --rotate`)
+            before vacuuming, so the vacuum could reclaim it too. Defaults to `True`.
+        usage_before_bytes (int | None): Journal disk usage measured before cleanup, in bytes.
+            `None` means the usage was unreadable, not that cleanup failed. Defaults to `None`.
+        usage_after_bytes (int | None): Journal disk usage measured after cleanup, in bytes.
+            `None` means the usage was unreadable, not that cleanup failed. Defaults to `None`.
+        bytes_freed (int | None): Bytes reclaimed by the cleanup. `None` when either usage
+            measurement was unreadable. Clamped at `0`, so a journal that grows during the run
+            (for example because services keep logging) reports `0` rather than a negative
+            figure. Defaults to `None`.
+
+    Examples:
+        >>> from archcare.core.task_details import JournalCleanupDetails
+        >>> details = JournalCleanupDetails(
+        ...     vacuum_days=14,
+        ...     usage_before_bytes=1_073_741_824,
+        ...     usage_after_bytes=268_435_456,
+        ...     bytes_freed=805_306_368,
+        ... )
+        >>> details.vacuum_days
+        14
+        >>> details.rotated
+        True
+        >>> details.bytes_freed
+        805306368
+
+    See Also:
+        - [`JournalCleanupSettings`][archcare.config.models.JournalCleanupSettings]: Retention
+            and rotation configuration driving the run.
+        - [`archcare.utils.journal`][]: Usage measurement and vacuum helpers.
+    """
+
+    vacuum_days: int = 7
+    rotated: bool = True
+    usage_before_bytes: int | None = None
+    usage_after_bytes: int | None = None
+    bytes_freed: int | None = None
