@@ -7,6 +7,7 @@ import pytest
 from archcare.cli.presenters import (
     FailedServicesFormatter,
     HealthCheckFormatter,
+    JournalCleanupFormatter,
     MaintenanceCheckFormatter,
     MirrorlistUpdateFormatter,
     SystemUpdateFormatter,
@@ -17,6 +18,7 @@ from archcare.core import (
     HealthCheckDetails,
     HealthCheckSummary,
     IssueSeverity,
+    JournalCleanupDetails,
     MaintenanceCheckDetails,
     MaintenanceCheckSummary,
     MaintenanceIssue,
@@ -224,6 +226,84 @@ class TestHealthCheckFormatter:
         )
 
         assert "System Uptime: 3 days" in output
+
+
+# ---------------------------------------------------------------------------
+# JournalCleanupFormatter
+# ---------------------------------------------------------------------------
+
+
+class TestJournalCleanupFormatter:
+    def test_full_details_render_retention_rotation_and_usage(self):
+        details = JournalCleanupDetails(
+            vacuum_days=14,
+            rotated=True,
+            usage_before_bytes=1024**3,
+            usage_after_bytes=1024**2 * 256,
+            bytes_freed=1024**3 - 1024**2 * 256,
+        )
+
+        output = _joined(JournalCleanupFormatter().format(details))
+
+        assert "Retention: 14 days" in output
+        assert "Rotated active journal: yes" in output
+        assert "Usage: 1.00 GB -> 256.00 MB (768.00 MB freed)" in output
+
+    def test_rotation_line_absent_when_not_rotated(self):
+        lines = JournalCleanupFormatter().format(JournalCleanupDetails(rotated=False))
+
+        assert not any("Rotated" in line for line in lines)
+
+    def test_no_usage_line_when_both_sizes_unknown(self):
+        output = _joined(JournalCleanupFormatter().format(JournalCleanupDetails()))
+
+        assert "Usage" not in output
+        assert "freed" not in output.lower()
+
+    def test_usage_before_only_when_after_unknown(self):
+        details = JournalCleanupDetails(usage_before_bytes=1024**3)
+
+        output = _joined(JournalCleanupFormatter().format(details))
+
+        assert "Usage before: 1.00 GB" in output
+        assert "freed" not in output.lower()
+
+    def test_freed_uses_explicit_value_when_present(self):
+        """Presense of `bytes_freed` preceds the size difference; pinning that behavior."""
+        details = JournalCleanupDetails(
+            usage_before_bytes=1024**3,
+            usage_after_bytes=1024**2 * 256,
+            bytes_freed=1024**2,
+        )
+
+        output = _joined(JournalCleanupFormatter().format(details))
+
+        assert "1.00 MB freed" in output
+        assert "768.00 MB freed" not in output
+
+    def test_freed_falls_back_to_size_difference_when_unknown(self):
+        details = JournalCleanupDetails(
+            usage_before_bytes=1024**3,
+            usage_after_bytes=1024**2 * 256,
+            bytes_freed=None,
+        )
+
+        output = _joined(JournalCleanupFormatter().format(details))
+
+        assert "1.00 GB -> 256.00 MB" in output
+        assert "768.00 MB freed" in output
+
+    def test_freed_clamped_at_zero_when_journal_grew(self):
+        details = JournalCleanupDetails(
+            usage_before_bytes=1024**2 * 256,
+            usage_after_bytes=1024**3,
+            bytes_freed=None,
+        )
+
+        output = _joined(JournalCleanupFormatter().format(details))
+
+        assert "256.00 MB -> 1.00 GB" in output
+        assert "0.00 B freed" in output
 
 
 # ---------------------------------------------------------------------------
