@@ -13,6 +13,7 @@ from archcare.config import (
     SkipReason,
     TaskConfig,
     TasksConfig,
+    TaskStatus,
     UserContext,
 )
 from archcare.core import (
@@ -22,6 +23,7 @@ from archcare.core import (
     TaskRegistry,
     TaskResult,
     TaskScheduler,
+    failed,
     skipped,
     success,
 )
@@ -74,6 +76,23 @@ class NoWorkTask(BaseTask):
 
     def execute(self) -> TaskResult:  # never reached
         return success("unreachable")
+
+
+class DependencyFailedTask(BaseTask):
+    """BaseTask whose pre_check fails — produces a DEPENDENCY_FAILED skip."""
+
+    def pre_check(self) -> tuple[bool, str]:
+        return False, "missing dependency"
+
+    def execute(self) -> TaskResult:  # never reached
+        return success("unreachable")
+
+
+class FailingTask(BaseTask):
+    """BaseTask whose execute returns a graceful failure result."""
+
+    def execute(self) -> TaskResult:
+        return failed("FailingTask failed", error="boom")
 
 
 # ---------------------------------------------------------------------------
@@ -662,6 +681,90 @@ class TestUpdateState:
         result = skipped("blocked", skip_reason=reason)
 
         assert executor._calculate_next_due(result, automated_task) == original
+
+    @pytest.mark.parametrize(
+        "reason",
+        [
+            SkipReason.DEPENDENCY_FAILED,
+            SkipReason.USER_CANCELLED,
+            SkipReason.REBOOT_REQUIRED,
+            SkipReason.MIRRORLIST_STALE,
+        ],
+    )
+    def test_blocking_skips_on_fresh_state_stay_due(
+        self,
+        tasks_config: TasksConfig,
+        fresh_state: AppState,
+        automated_task: TaskConfig,
+        reason: SkipReason,
+    ):
+        """With no prior next_due, a blocking skip must not postpone the first retry."""
+        executor = _make_executor(tasks_config, fresh_state, RecordingInteraction())
+        before = datetime.now()
+
+        next_due = executor._calculate_next_due(
+            skipped("blocked", skip_reason=reason), automated_task
+        )
+
+        assert next_due is not None
+        assert before <= next_due <= datetime.now()
+
+    def test_first_dependency_failed_skip_leaves_task_due(
+        self,
+        tasks_config: TasksConfig,
+        fresh_state: AppState,
+        automated_task: TaskConfig,
+    ):
+        """A never-run task skipped by pre_check stays due for the next scheduler tick."""
+        executor = _make_executor(
+            tasks_config,
+            fresh_state,
+            RecordingInteraction(),
+            task_class=DependencyFailedTask,
+        )
+        executor.execute_task(automated_task.name)
+
+        task_state = fresh_state.get_task_state(automated_task.name)
+        assert task_state.next_due is not None
+        schedule = TaskScheduler(tasks_config, fresh_state).get_schedule_info(automated_task.name)
+        assert schedule.is_due is True
+
+    def test_first_failure_leaves_task_due(
+        self,
+        tasks_config: TasksConfig,
+        fresh_state: AppState,
+        automated_task: TaskConfig,
+    ):
+        """A never-run task whose first run fails stays due instead of waiting a full cycle."""
+        executor = _make_executor(
+            tasks_config,
+            fresh_state,
+            RecordingInteraction(),
+            task_class=FailingTask,
+        )
+        executor.execute_task(automated_task.name)
+
+        task_state = fresh_state.get_task_state(automated_task.name)
+        assert task_state.next_due is not None
+        schedule = TaskScheduler(tasks_config, fresh_state).get_schedule_info(automated_task.name)
+        assert schedule.is_due is True
+
+    def test_legacy_state_without_next_due_preserves_synthesized_schedule(
+        self,
+        tasks_config: TasksConfig,
+        fresh_state: AppState,
+        automated_task: TaskConfig,
+    ):
+        """A legacy state with last_run but no next_due keeps the scheduler's inferred date."""
+        task_state = fresh_state.get_task_state(automated_task.name)
+        task_state.last_run = datetime.now()
+        task_state.last_status = TaskStatus.SUCCESS
+        expected = task_state.last_run + timedelta(days=automated_task.frequency)
+        executor = _make_executor(tasks_config, fresh_state, RecordingInteraction())
+
+        result = skipped("Not due", skip_reason=SkipReason.NOT_DUE)
+
+        assert executor._calculate_next_due(result, automated_task) == expected
 
     def test_no_work_needed_skip_advances_next_due(
         self,

@@ -503,15 +503,14 @@ class TestSystemUpdateSkip:
         assert task_state(archcare_home, "system-update")["skip_reason"] == "mirrorlist_stale"
         assert task_state(archcare_home, "system-update")["next_due"] == next_due_after_success
 
-    def test_a_blocked_run_on_a_fresh_state_schedules_nothing(
+    def test_a_blocked_run_on_a_fresh_state_stays_due(
         self, archcare_home: Path, mock_subprocess_checks: _SubprocessMocks
     ):
         """
-        A blocked run with no prior schedule leaves no schedule behind.
+        A blocked first run stays due instead of waiting a full frequency.
 
-        This is the same rule as the preserved-date case above, seen from the other side: the
-        executor only *keeps* a `next_due` that already existed, it never invents one for a run
-        that was blocked.
+        There is no prior `next_due` to preserve, so the executor records the current time;
+        the scheduler then sees the task as due on its next tick and retries it.
         """
         mock_subprocess_checks.get_mirrorlist_info.return_value = _stale_mirrorlist()
 
@@ -519,8 +518,10 @@ class TestSystemUpdateSkip:
         result = runner.invoke(app, ["task", "run", "system-update", "--force"])
 
         assert result.exit_code == 0
-        assert task_state(archcare_home, "system-update")["skip_reason"] == "mirrorlist_stale"
-        assert task_state(archcare_home, "system-update")["next_due"] is None
+        state = task_state(archcare_home, "system-update")
+        assert state["skip_reason"] == "mirrorlist_stale"
+        assert state["next_due"] is not None
+        assert datetime.fromisoformat(state["next_due"]) <= datetime.now()
 
 
 # ---------------------------------------------------------------------------
