@@ -1511,7 +1511,8 @@ class TaskState(BaseModel):
         last_status (TaskStatus | None): Outcome of most recent execution or `None` if never run.
 
         next_due (datetime.datetime | None): Timestamp when task should run next or
-            `None` if never calculated (task never run or disabled).
+            `None` if never calculated (task never run or disabled). First runs blocked by a
+            skip or failure record `now()` so the task stays due for the next scheduler tick.
 
             Calculated as: `last_run` + frequency days (from [`TaskConfig`][])
 

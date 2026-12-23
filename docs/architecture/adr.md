@@ -19,8 +19,8 @@ violate by accident. It is written for both humans and agents working in the rep
 
 - Each entry follows **Context → Decision → Consequences**, with **Evidence** paths for
   verification.
-- Decisions describe the codebase as it is, not aspirations. In-flight work (for example a
-  `journal-cleanup` task) is listed under _Known limitations_ rather than as a decision.
+- Decisions describe the codebase as it is, not aspirations. Unimplemented work is listed under
+  _Known limitations_ rather than as a decision.
 - When behavior changes, update the relevant entry — do not append a contradictory one.
 
 ## System context
@@ -32,6 +32,7 @@ interactively or from systemd timers:
 | ------------------- | -------------------------------------------------------------------------- |
 | `failed-services`   | Report failed systemd units (with an ignore list)                          |
 | `health-check`      | Disk, memory, CPU, filesystem, and pacman database checks                  |
+| `journal-cleanup`   | Rotate and vacuum the systemd journal with a disk-usage gate               |
 | `mirrorlist-update` | Regenerate the mirrorlist with `reflector`, with backup/rollback           |
 | `maintenance-check` | Report which tasks are due or overdue                                      |
 | `system-update`     | Full pacman + AUR upgrade with snapshots, rollback, and recovery artifacts |
@@ -188,7 +189,7 @@ execution non-deterministic and hide the full task surface from readers.
 (`name`, `task_class`, `formatter_class`):
 
 ```text
-failed-services, health-check, mirrorlist-update, maintenance-check, system-update
+failed-services, health-check, journal-cleanup, mirrorlist-update, maintenance-check, system-update
 ```
 
 [`TaskRegistry`][archcare.core.task_registry.TaskRegistry] answers `get_task_class`,
@@ -266,6 +267,7 @@ inconsistent output and made presenters depend on task internals.
 - Per-task detail dataclasses are frozen and live in `core/task_details.py`:
   [`FailedServicesDetails`][archcare.core.task_details.FailedServicesDetails],
   [`HealthCheckDetails`][archcare.core.task_details.HealthCheckDetails],
+  [`JournalCleanupDetails`][archcare.core.task_details.JournalCleanupDetails],
   [`MaintenanceCheckDetails`][archcare.core.task_details.MaintenanceCheckDetails],
   [`MirrorlistUpdateDetails`][archcare.core.task_details.MirrorlistUpdateDetails],
   [`SystemUpdateDetails`][archcare.core.task_details.SystemUpdateDetails].
@@ -403,7 +405,9 @@ skip caused by a missing dependency is not evidence that maintenance happened.
 - In the executor, a not-due task is skipped with `SkipReason.NOT_DUE` under systemd; in an
   interactive run the user is offered an explicit override (`USER_CANCELLED` otherwise).
 - `next_due` advances by the configured frequency **only** for successes and
-  `NO_WORK_NEEDED` skips. Failures and other skips preserve the previous due date.
+  `NO_WORK_NEEDED` skips. Failures and other skips preserve the previous due date; when no
+  previous due date exists (a first failed or blocked run), the executor records `now()` so
+  the task stays due.
 - State is updated after every attempt (success, failure, or skip), including `last_error` and
   `skip_reason`.
 
@@ -448,6 +452,10 @@ Current application:
 - `mirrorlist-update` calls `ensure_sudo_credentials()` as the first statement of `execute()`
   (a declined prompt aborts before any backup exists, so `rollback()` never “restores” a
   phantom file) and keeps the spinner for the nondeterministic network phase.
+- `journal-cleanup` calls `ensure_sudo_credentials()` as the first statement of `execute()`,
+  with the same pre-warm shape as `mirrorlist-update` except that it never starts a progress
+  display at all — no bar, spinner, or pause bracket. A declined prompt aborts before the
+  irreversible vacuum.
 
 Enforcement is behavioral, not textual: `tests/unit/tasks/conftest.py` patches the shared
 `utils.system._launch` seam, pins `is_root()` to `False`, and raises at the exact offending
@@ -465,7 +473,7 @@ and each task's `first_tokens()` assertion keeps the ledger from silently matchi
 ### Evidence
 
 [`TaskProgress`][archcare.core.progress.TaskProgress],
-`src/archcare/tasks/{system_update,health_check,mirrorlist_update}.py`,
+`src/archcare/tasks/{system_update,health_check,mirrorlist_update,journal_cleanup}.py`,
 `tests/unit/tasks/conftest.py`, [`archcare.utils.system`][].
 
 ---
@@ -567,8 +575,6 @@ A change is architecturally wrong if it violates any of these:
 - Task registration is static by design; there is no plugin discovery.
 - Recovery automation covers pacman/snapper only; foreign (AUR) packages require manual
   reinstatement.
-- Work in progress on a `journal-cleanup` task is not registered in `DEFAULT_TASK_REGISTRY`, so
-  it is intentionally absent from the task table above.
 - Interactive overrides of not-due tasks are only offered when a terminal is attached.
 
 ## Keeping the embedded copy in sync
