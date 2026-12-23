@@ -14,6 +14,7 @@ Formatters provided:
 
 - [`FailedServicesFormatter`][]: failed systemd units, with log excerpts
 - [`HealthCheckFormatter`][]: health issues plus system resource summary
+- [`JournalCleanupFormatter`][]: journal retention, rotation, and reclaimed disk space
 - [`MirrorlistUpdateFormatter`][]: mirror count changes, backup path, previous update time
 - [`MaintenanceCheckFormatter`][]: tasks needing attention plus schedule summary
 - [`SystemUpdateFormatter`][]: upgrade counts, AUR build failures, removals, `.pacnew` files,
@@ -32,6 +33,7 @@ from archcare.core import (
     HealthCheckDetails,
     HealthCheckSummary,
     IssueSeverity,
+    JournalCleanupDetails,
     MaintenanceCheckDetails,
     MaintenanceCheckSummary,
     MirrorlistUpdateDetails,
@@ -196,6 +198,62 @@ class HealthCheckFormatter:
 
         # Uptime
         lines.append(f"  System Uptime: {summary.uptime}")
+
+
+class JournalCleanupFormatter:
+    """
+    Formats details for the `journal-cleanup` task.
+
+    Renders the retention window, the rotation that let the vacuum reclaim the active journal file,
+    and — when the usage was measurable — the journal size before and after the cleanup together
+    with the space reclaimed. Unmeasurable usage is omitted rather than reported as a failure, since
+    it reflects a reporting limitation of `journalctl --disk-usage`.
+
+    See also:
+        - [`TaskRegistry`][archcare.core.task_registry.TaskRegistry]: The place where the formatters
+            get registered
+        - [`render_run`][archcare.cli.presenters.task_presenter.TaskPresenter.render_run]: The
+            method which uses this presenter
+        - [`JournalCleanupTask`][archcare.tasks.journal_cleanup.JournalCleanupTask]: The task that
+            this formatter renders the details for
+        - [`format_bytes`][archcare.utils.system.format_bytes]: Renders the raw byte counts as
+            human-readable sizes
+    """
+
+    def format(self, details: JournalCleanupDetails) -> list[str]:
+        """
+        Render `journal-cleanup` task details as Rich-markup lines.
+
+        Args:
+            details (JournalCleanupDetails): Retention and rotation flags plus the before/after
+                journal usage (and freed bytes) from the `journal-cleanup` run.
+
+        Returns:
+            (list[str]): Rich-markup lines: the retention window, the rotation line when the active
+                journal was rotated, and the usage transition (with freed space) when both
+                measurements are known — or just the before figure when only that one is. No usage
+                line is emitted when both measurements are unavailable.
+        """
+        lines = [f"  Retention: {details.vacuum_days} days"]
+
+        if details.rotated:
+            lines.append("  Rotated active journal: yes")
+
+        if (before := details.usage_before_bytes) is not None:
+            if (after := details.usage_after_bytes) is not None:
+                freed = (
+                    details.bytes_freed
+                    if details.bytes_freed is not None
+                    else max(before - after, 0)
+                )
+                lines.append(
+                    f"  Usage: {format_bytes(before)} -> {format_bytes(after)} "
+                    f"({format_bytes(freed)} freed)"
+                )
+            else:
+                lines.append(f"  Usage before: {format_bytes(before)}")
+
+        return lines
 
 
 class MirrorlistUpdateFormatter:

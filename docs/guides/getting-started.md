@@ -79,8 +79,10 @@ No timers or root access needed. You'll get a result panel with the task's statu
 duration; `--verbose` adds the full structured details — here, every failed systemd unit with its
 status and recent logs.
 
-The other tasks work the same way: `health-check`, `mirrorlist-update`, and `maintenance-check`
-(the scheduler-aware "what's due" report). `system-update` does the full upgrade
+The other tasks work the same way: `health-check`, `mirrorlist-update`, `maintenance-check`
+(the scheduler-aware "what's due" report), and `journal-cleanup` (rotates and vacuums old systemd
+journal entries through `sudo`, skipping while journal usage is below `min_usage_mb`).
+`system-update` does the full upgrade
 (`pacman -Syu` + `paru -Sua`), but pre-checks that the mirrorlist is fresh, that you've read
 Arch news, and that no kernel update is waiting for a reboot. All command and flag variants are
 in the [CLI reference](../reference/cli.md).
@@ -111,6 +113,13 @@ archcare setup timers
 This needs `sudo`. It installs a systemd timer for every task marked `type = "automated"` in
 `tasks.toml`, so maintenance runs unattended on its schedule. Verify with
 `systemctl list-timers --all`.
+
+!!! note "Upgrading an existing installation"
+
+    Re-run `sudo archcare setup timers` after upgrading so the generated `archcare@.service` picks
+    up the new `ReadWritePaths` journal entries (`-/var/log/journal`, `-/run/log/journal`), and
+    make sure the `[journal-cleanup]` section in `tasks.toml` is present with `enabled = true`.
+    The `[journal_cleanup]` table in `settings.toml` is optional — defaults apply when absent.
 
 !!! note "Timers and users"
 

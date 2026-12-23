@@ -291,6 +291,7 @@ class TestExecutorForceScope:
         assert result.exit_code == 0
         assert "SKIPPED" in result.output
         assert task_state(archcare_home, VEHICLE)["skip_reason"] == "no_work_needed"
+        assert task_state(archcare_home, VEHICLE)["next_due"] is not None
 
 
 # ---------------------------------------------------------------------------

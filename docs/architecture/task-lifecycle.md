@@ -318,13 +318,13 @@ to persist the outcome:
 
 `TaskExecutor._calculate_next_due` (also private) controls what `next_due` becomes:
 
-| Terminal `status`                    | New `next_due`                                              |
-| ------------------------------------ | ----------------------------------------------------------- |
-| `SUCCESS` / `PARTIAL`                | `now() + frequency days` — schedule advances.               |
-| `SKIPPED` with `SkipReason.DISABLED` | `None` — disabled tasks have no schedule.                   |
-| `SKIPPED` with `NO_WORK_NEEDED`      | `now() + frequency days` — clean check counts like success. |
-| `SKIPPED` (other reasons)            | preserved — skipped tasks don't slide forward.              |
-| `FAILURE`                            | preserved — failed tasks don't slide forward.               |
+| Terminal `status`                    | New `next_due`                                                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `SUCCESS` / `PARTIAL`                | `now() + frequency days` — schedule advances.                                                         |
+| `SKIPPED` with `SkipReason.DISABLED` | `None` — disabled tasks have no schedule.                                                             |
+| `SKIPPED` with `NO_WORK_NEEDED`      | `now() + frequency days` — clean check counts like success.                                           |
+| `SKIPPED` (other reasons)            | preserved — skipped tasks don't slide forward; first-run blocked outcomes record `now()` to stay due. |
+| `FAILURE`                            | preserved — failed tasks don't slide forward; a first failed run records `now()` to stay due.         |
 
 The [Configuration & state](configuration.md) page walks the
 [`AppState`][archcare.config.models.AppState] schema in detail.

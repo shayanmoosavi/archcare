@@ -52,6 +52,7 @@ nav:
       - architecture/task-lifecycle.md
       - architecture/registry-and-ports.md
       - architecture/configuration.md
+      - architecture/adr.md
   - Guides:
       - guides/index.md
       - guides/adding-a-task.md

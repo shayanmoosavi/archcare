@@ -40,17 +40,15 @@ classDiagram
         +rollback()
     }
 
-    class FailedServicesTask
     class HealthCheckTask
-    class MirrorlistUpdateTask
     class MaintenanceCheckTask
     class SystemUpdateTask
 
-    BaseTask <|-- FailedServicesTask
     BaseTask <|-- HealthCheckTask
-    BaseTask <|-- MirrorlistUpdateTask
     BaseTask <|-- MaintenanceCheckTask
     BaseTask <|-- SystemUpdateTask
+
+    note for SystemUpdateTask "Other task implementations follow the same relationship."
 ```
 
 Each concrete task is a thin subclass. The lifecycle contract lives in
@@ -266,12 +264,13 @@ classDiagram
     ConfigLoader -- TasksConfig
     ConfigLoader -- IgnoredServicesConfig
     ConfigLoader -- AppState
-    AppSettings *-- MirrorlistSettings
     AppSettings *-- MaintenanceCheckSettings
     AppSettings *-- HealthCheckSettings
     AppSettings *-- SystemUpdateSettings
     AppState o-- TaskState : many
     TasksConfig o-- TaskConfig : many
+
+    note for MaintenanceCheckSettings "Other task-specific settings have the same relationship."
 ```
 
 [`ConfigLoader`][archcare.config.loader.ConfigLoader] is the single gateway to persistence, but the

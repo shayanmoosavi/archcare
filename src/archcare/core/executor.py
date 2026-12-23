@@ -351,8 +351,9 @@ class TaskExecutor:
 
         Success statuses and `NO_WORK_NEEDED` skips cause the scheduler to shift the next due
         date by the task's recurrence frequency days. Other skipped or failed tasks preserve their
-        existing next-due dates, unless the task was skipped due to a permanent disable
-        configuration (which removes scheduled timelines entirely).
+        existing next-due dates so an overdue task stays due; when no schedule exists yet (first
+        run), an enabled task stays due so the next scheduler tick retries it. A task skipped due
+        to a disable configuration removes its scheduled timeline entirely.
 
         Args:
             result (TaskResult): The execution outcome model containing status and skip details.
@@ -374,10 +375,36 @@ class TaskExecutor:
                     case SkipReason.NO_WORK_NEEDED:
                         next_due = datetime.now() + timedelta(days=task_config.frequency)
                     case _:
-                        next_due = self.state.get_task_state(task_config.name).next_due
+                        next_due = self._preserved_next_due(task_config)
             case TaskStatus.FAILURE:
-                next_due = self.state.get_task_state(task_config.name).next_due
+                next_due = self._preserved_next_due(task_config)
             case _:
                 # Calculating next due date for successful execution
                 next_due = datetime.now() + timedelta(days=task_config.frequency)
         return next_due
+
+    def _preserved_next_due(self, task_config: TaskConfig) -> datetime | None:
+        """
+        Return the schedule a blocking skip or failure leaves behind.
+
+        An existing `next_due` is kept untouched so an overdue task stays overdue. When no
+        schedule has been persisted yet, a legacy state with a `last_run` keeps the scheduler's
+        `last_run + frequency` interpretation explicit, while a never-run task records `now()`
+        so it stays due for the next tick instead of being postponed a full cycle once `last_run`
+        is updated. Disabled tasks never carry a schedule.
+
+        Args:
+            task_config (TaskConfig): Configuration containing the task name and frequency.
+
+        Returns:
+            datetime | None: Preserved next-due timestamp, `now()` for a first-run blocked task,
+                or `None` for a disabled task.
+        """
+        task_state = self.state.get_task_state(task_config.name)
+        if task_state.next_due is not None:
+            return task_state.next_due
+        if not task_config.enabled:
+            return None
+        if task_state.last_run is not None:
+            return task_state.last_run + timedelta(days=task_config.frequency)
+        return datetime.now()

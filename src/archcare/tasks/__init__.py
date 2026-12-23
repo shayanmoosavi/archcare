@@ -17,6 +17,8 @@ Available tasks:
     diagnostic details (status, recent journal logs).
 - `health-check`: Runs system health checks — disk, memory, CPU, filesystem errors, pacman database,
     and package file integrity — and reports findings by severity.
+- `journal-cleanup`: Rotates and vacuums the systemd journal using configured retention days, with a
+    minimum-usage threshold and reported disk space reclaimed.
 - `mirrorlist-update`: Refreshes the pacman mirrorlist via `reflector` with automatic backup,
     validation, and rollback.
 - `maintenance-check`: Scheduler-aware report of due/overdue tasks, failed automated tasks, and
@@ -27,6 +29,7 @@ Available tasks:
 Public API:
     - [`FailedServicesTask`][]: Failed systemd service detection and diagnostics
     - [`HealthCheckTask`][]: Comprehensive system health checks
+    - [`JournalCleanupTask`][]: Systemd journal rotation and vacuuming with retention threshold
     - [`MirrorlistUpdateTask`][]: Reflector-based mirrorlist refresh with rollback
     - [`MaintenanceCheckTask`][]: Task schedule/overdue monitoring
     - [`SystemUpdateTask`][]: Full pacman + AUR system upgrade with rollback safety
@@ -38,6 +41,7 @@ See Also:
 
 from .failed_services import FailedServicesTask
 from .health_check import HealthCheckTask
+from .journal_cleanup import JournalCleanupTask
 from .maintenance_check import MaintenanceCheckTask
 from .mirrorlist_update import MirrorlistUpdateTask
 from .system_update import SystemUpdateTask
@@ -45,6 +49,7 @@ from .system_update import SystemUpdateTask
 __all__ = [
     "FailedServicesTask",
     "HealthCheckTask",
+    "JournalCleanupTask",
     "MaintenanceCheckTask",
     "MirrorlistUpdateTask",
     "SystemUpdateTask",
