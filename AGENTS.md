@@ -14,6 +14,7 @@ This document provides a comprehensive reference for working with the Archcare c
 - Runs health checks (disk, memory, CPU, filesystem, pacman database) (`health-check`)
 - Refreshes mirrorlist via `reflector` with backup/rollback (`mirrorlist-update`)
 - Tracks maintenance task schedules and reports what's due (`maintenance-check`)
+- Rotates and vacuums the systemd journal with a disk-usage gate (`journal-cleanup`)
 - Runs full-system updates (`system-update`) with recovery via `recovery_service` (`task recover`)
 
 **Tech Stack**: Python 3.13–3.14 (`requires-python = ">=3.13,<3.15.0"`), Typer (CLI), Rich (terminal UI), Loguru (logging), Pydantic (config/validation), psutil (system metrics)
@@ -49,32 +50,32 @@ utils/      → subprocess wrappers, system/hardware queries, notifications
 
 ### Core Layer (`src/archcare/core/`)
 
-| File               | Purpose                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `base_task.py`     | `BaseTask` - abstract base with `execute()`, `pre_check()`, `should_run()`, `post_execute()`, `rollback()`, `run()`                                     |
-| `dependencies.py`  | `TaskDependencies` - frozen dataclass bundle of optional collaborators (`interaction`, `progress`, `notification_manager`)                              |
-| `executor.py`      | `TaskExecutor` - coordinates task instantiation, execution, state updates; derives task-facing `TaskDependencies` bundles in `_create_task()`           |
-| `task_registry.py` | `TaskRegistry`, `TaskDescriptor` - static mapping of task name → (class, formatter)                                                                     |
-| `models.py`        | `TaskResult[TDetails]`, `TaskStep`, `IssueSeverity`, `MaintenanceIssue`, factory functions (`success`, `failed`, `skipped`, `partial`)                  |
-| `task_details.py`  | Per-task detail dataclasses: `FailedServicesDetails`, `HealthCheckDetails`, `MaintenanceCheckDetails`, `MirrorlistUpdateDetails`, `SystemUpdateDetails` |
-| `scheduler.py`     | `TaskScheduler` - determines if tasks are due based on frequency/last run                                                                               |
-| `formatter.py`     | `TaskDetailFormatter` protocol, `DefaultFormatter`                                                                                                      |
-| `interaction.py`   | `TaskInteraction` protocol, `NonInteractive` implementation                                                                                             |
-| `progress.py`      | `TaskProgress` protocol (`start()`, `advance()`, `stop()`, `pause()`, `spinner()`), `NoOpProgress`                                                      |
-| `notifications.py` | `NotificationManager` - desktop notifications via `notify-send`                                                                                         |
-| `exceptions.py`    | Core exception hierarchy                                                                                                                                |
+| File               | Purpose                                                                                                                                                                          |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `base_task.py`     | `BaseTask` - abstract base with `execute()`, `pre_check()`, `should_run()`, `post_execute()`, `rollback()`, `run()`                                                              |
+| `dependencies.py`  | `TaskDependencies` - frozen dataclass bundle of optional collaborators (`interaction`, `progress`, `notification_manager`)                                                       |
+| `executor.py`      | `TaskExecutor` - coordinates task instantiation, execution, state updates; derives task-facing `TaskDependencies` bundles in `_create_task()`                                    |
+| `task_registry.py` | `TaskRegistry`, `TaskDescriptor` - static mapping of task name → (class, formatter)                                                                                              |
+| `models.py`        | `TaskResult[TDetails]`, `TaskStep`, `IssueSeverity`, `MaintenanceIssue`, factory functions (`success`, `failed`, `skipped`, `partial`)                                           |
+| `task_details.py`  | Per-task detail dataclasses: `FailedServicesDetails`, `HealthCheckDetails`, `MaintenanceCheckDetails`, `MirrorlistUpdateDetails`, `SystemUpdateDetails`, `JournalCleanupDetails` |
+| `scheduler.py`     | `TaskScheduler` - determines if tasks are due based on frequency/last run                                                                                                        |
+| `formatter.py`     | `TaskDetailFormatter` protocol, `DefaultFormatter`                                                                                                                               |
+| `interaction.py`   | `TaskInteraction` protocol, `NonInteractive` implementation                                                                                                                      |
+| `progress.py`      | `TaskProgress` protocol (`start()`, `advance()`, `stop()`, `pause()`, `spinner()`), `NoOpProgress`                                                                               |
+| `notifications.py` | `NotificationManager` - desktop notifications via `notify-send`                                                                                                                  |
+| `exceptions.py`    | Core exception hierarchy                                                                                                                                                         |
 
 ### Config Layer (`src/archcare/config/`)
 
-| File            | Purpose                                                                                                                                                                                                        |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `models.py`     | Pydantic models: `TaskConfig`, `TasksConfig`, `AppSettings`, `AppState`, `TaskState`, `MirrorlistSettings`, `MaintenanceCheckSettings`, `HealthCheckSettings`, `SystemUpdateSettings`, `IgnoredServicesConfig` |
-| `enums.py`      | Enums: `TaskType`, `TaskStatus`, `SkipReason`, `LogLevel`                                                                                                                                                      |
-| `loader.py`     | `ConfigLoader` - loads/saves TOML (settings, tasks, ignored-services) and JSON (state)                                                                                                                         |
-| `exceptions.py` | Config-layer exceptions rooted at `ArchcareConfigError` (`UnknownTaskError`, `HomeDirectoryResolutionError`, `InvalidUnitNameError`, ...) — several deliberately also subclass `ValueError`                    |
-| `defaults.py`   | Default TOML document builders for initial config creation                                                                                                                                                     |
-| `logging.py`    | Logging setup with loguru                                                                                                                                                                                      |
-| `user.py`       | `UserContext` - resolves ARCHCARE_USER/SUDO_USER, chown helpers                                                                                                                                                |
+| File            | Purpose                                                                                                                                                                                                                                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `models.py`     | Pydantic models: `TaskConfig`, `TasksConfig`, `AppSettings`, `AppState`, `TaskState`, `MirrorlistSettings`, `MaintenanceCheckSettings`, `HealthCheckSettings`, `SystemUpdateSettings`, `JournalCleanupSettings`, `IgnoredServicesConfig` |
+| `enums.py`      | Enums: `TaskType`, `TaskStatus`, `SkipReason`, `LogLevel`                                                                                                                                                                                |
+| `loader.py`     | `ConfigLoader` - loads/saves TOML (settings, tasks, ignored-services) and JSON (state)                                                                                                                                                   |
+| `exceptions.py` | Config-layer exceptions rooted at `ArchcareConfigError` (`UnknownTaskError`, `HomeDirectoryResolutionError`, `InvalidUnitNameError`, ...) — several deliberately also subclass `ValueError`                                              |
+| `defaults.py`   | Default TOML document builders for initial config creation                                                                                                                                                                               |
+| `logging.py`    | Logging setup with loguru                                                                                                                                                                                                                |
+| `user.py`       | `UserContext` - resolves ARCHCARE_USER/SUDO_USER, chown helpers                                                                                                                                                                          |
 
 ### Tasks Layer (`src/archcare/tasks/`)
 
@@ -84,6 +85,7 @@ utils/      → subprocess wrappers, system/hardware queries, notifications
 | `health_check.py`      | `HealthCheckTask` - disk, memory, CPU, filesystem, pacman checks                       |
 | `mirrorlist_update.py` | `MirrorlistUpdateTask` - runs reflector with backup/rollback                           |
 | `maintenance_check.py` | `MaintenanceCheckTask` - scheduler-aware "what's due" report                           |
+| `journal_cleanup.py`   | `JournalCleanupTask` - rotates and vacuums the systemd journal with a disk-usage gate  |
 | `system_update.py`     | `SystemUpdateTask` - full pacman + AUR upgrade with pre-checks, rollback, and recovery |
 
 ### Services Layer (`src/archcare/services/`)
@@ -118,6 +120,7 @@ utils/      → subprocess wrappers, system/hardware queries, notifications
 | `info_models.py`   | Frozen dataclasses returned by utils queries: `ServiceStatusInfo`, `DiskUsageInfo`, `MemoryInfo`, `CpuInfo`, `MirrorlistInfo`                                    |
 | `output.py`        | Global Rich `Console` + print helpers (`print_success`, `print_error`, `print_panel`, `print_table`); `configure_console()` mutes output in non-interactive runs |
 | `system.py`        | `run_command`, `run_command_with_sudo` - subprocess wrappers (the ONLY OS boundary); `CommandOptions` - dataclass for command options                            |
+| `journal.py`       | systemd journal disk-usage measurement, persistence detection, and privileged rotate/vacuum helpers                                                              |
 | `system_update.py` | AUR upgrades, Arch news checks, kernel reboot detection, Btrfs snapshot helpers for `system-update` task                                                         |
 
 ---
@@ -324,12 +327,12 @@ just doctest
 
 ## Documentation (Zensical)
 
-### Site Structure (4 sections, 13 hand-written pages + generated API stubs)
+### Site Structure (4 sections, 14 hand-written pages + generated API stubs)
 
 | Section       | Pages                                                                                                          |
 | ------------- | -------------------------------------------------------------------------------------------------------------- |
 | Home          | `docs/index.md` - hero + "Where to go next" cards to the 3 sections                                            |
-| Architecture  | `architecture/{index,class-relationships,task-lifecycle,registry-and-ports,configuration}.md`                  |
+| Architecture  | `architecture/{index,class-relationships,task-lifecycle,registry-and-ports,configuration,adr}.md`              |
 | Guides        | `guides/{index,getting-started,adding-a-task,contributing}.md`                                                 |
 | Reference     | `reference/{index,cli,configuration-files}.md`                                                                 |
 | Reference API | `reference/api/**` - auto-generated mkdocstrings stubs (gitignored; regenerate with `scripts/gen_api_docs.py`) |
@@ -406,8 +409,10 @@ archcare debug test-notification --severity warning
   `ensure_sudo_credentials()` _first_ in `execute()`
   (a declined prompt aborts before any file exists, so `rollback()` must never find a backup to
   "restore"), keeping the reflector spinner deliberately for its nondeterministic network phase
-  (covered by the pre-warm); a fresh timestamp never exempts a non-sudo prompt such as `paru`'s
-  diff review. Root-owned retention backups are deleted via `delete_backups()`
+  (covered by the pre-warm), and `journal-cleanup` likewise runs `ensure_sudo_credentials()`
+  _first_ in `execute()` and never starts a display at all (no progress bar, spinner, or pause
+  bracket), so a declined prompt aborts before the irreversible vacuum; a fresh timestamp never
+  exempts a non-sudo prompt such as `paru`'s diff review. Root-owned retention backups are deleted via `delete_backups()`
   (`sudo rm -f`); a plain `unlink()` raises PermissionError.
     - Enforcement is behavioral — source-level checks (grep/AST of the task file) cannot see the
       wrapper, which is referenced only inside the utils modules. The shared `prompt_guard_ledger`
