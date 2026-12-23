@@ -214,7 +214,9 @@ class TimerService:
     `/etc/systemd/system`, reloads the daemon, and optionally enables+starts one timer per automated
     task. The templates are generated from the target user's name, home directory, and UID so the
     service runs `archcare` as the right user and can reach their session D-Bus for desktop
-    notifications.
+    notifications. The service unit's `ReadWritePaths` allow writes to the user's config/state
+    directories, `/etc/pacman.d`, and the journal (`-/var/log/journal`, `-/run/log/journal`,
+    ignored when absent) so journal cleanup works under `ProtectSystem=strict`.
 
     Attributes:
         SYSTEMD_DIR (Path): *(class-level)* Systemd unit directory units are installed to
@@ -240,7 +242,8 @@ class TimerService:
                 automated tasks.
             user (str): Target (non-root) user name for the units.
             home_dir (str): Target user's home directory, embedded into the generated unit templates
-                (`WorkingDirectory`, `ExecStart`, `ReadWritePaths`).
+                (`WorkingDirectory`, `ExecStart`, `ReadWritePaths`, which also grants the
+                optional journal paths `-/var/log/journal` and `-/run/log/journal`).
             uid (str): Target user's UID, embedded into the generated unit template's
                 session-bus `Environment=` lines (`DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR`).
 
@@ -374,7 +377,10 @@ def _generate_systemd_templates(home_dir: str, user: str, uid: str) -> tuple[str
     Builds the `archcare@.service` template (runs `archcare task run %i` as root with
     `ARCHCARE_USER` set to the target user and the unit routed to that user's session D-Bus,
     with working directory, logging, security hardening, resource limits, and writable-path
-    restrictions derived from the home directory) and the
+    restrictions derived from the home directory. `ReadWritePaths` also includes the optional
+    `-/var/log/journal` and `-/run/log/journal` paths (the `-` prefix ignores missing paths) so
+    root-run tasks can rotate and vacuum the journal under `ProtectSystem=strict`; since the
+    template is shared, every task unit gains this journal write access) and the
     `archcare@.timer` template (daily schedule, persistent, randomized delay).
 
     Args:
@@ -426,8 +432,13 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 
-# Allow access to necessary paths
-ReadWritePaths={home_dir}/.config/archcare {home_dir}/.local/state/archcare /etc/pacman.d
+# Allow access to necessary paths. The `-` prefix on the journal paths tells
+# systemd to ignore them when absent (volatile-journal systems lack
+# /var/log/journal). Because this is a shared template, every task unit gains
+# journal write access so root-run tasks can rotate/vacuum under
+# ProtectSystem=strict.
+ReadWritePaths={home_dir}/.config/archcare {home_dir}/.local/state/archcare /etc/pacman.d \
+-/var/log/journal -/run/log/journal
 
 # Resource limits
 CPUQuota=50%
