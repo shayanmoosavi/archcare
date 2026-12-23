@@ -229,6 +229,22 @@ class TestInstallTemplates:
         assert 'Environment="DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus"' in content
         assert 'Environment="XDG_RUNTIME_DIR=/run/user/1000"' in content
 
+    def test_service_file_grants_journal_write_paths(self, timer_service: TimerService):
+        """
+        Regression: journal-cleanup needs write access to journal directories
+        under ProtectSystem=strict, and the `-` prefix keeps the unit valid on
+        volatile-journal systems where /var/log/journal is absent.
+        """
+        timer_service.install_templates(dry_run=False)
+        content = timer_service.service_file.read_text()
+        read_write_lines = [
+            line for line in content.splitlines() if line.startswith("ReadWritePaths=")
+        ]
+        assert len(read_write_lines) == 1
+        paths = read_write_lines[0].removeprefix("ReadWritePaths=").split()
+        assert "-/var/log/journal" in paths
+        assert "-/run/log/journal" in paths
+
     def test_uid_flows_from_constructor_into_service_template(
         self, tmp_path: Path, mock_executor: MagicMock, monkeypatch: MonkeyPatch
     ):
