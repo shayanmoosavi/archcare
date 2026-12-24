@@ -77,6 +77,7 @@ class TaskService:
         Raises:
             InvalidTasksFileError: If the tasks file is empty or invalid.
             TaskNotFoundError: If `task_name` is not in the task configuration.
+            TaskNotRegisteredError: If `task_name` is not found in the static registry.
 
         Side Effects:
             Runs the task (potentially invoking system commands with sudo) and persists updated
