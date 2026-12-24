@@ -2,11 +2,13 @@
 Logging configuration for Archcare.
 
 Configures [Loguru](https://github.com/Delgan/loguru) for structured, rotating file logging with
-optional console mirroring for development. Manages both global application logs and per-task
-log files with automatic ownership handling for systemd timer execution.
+optional console mirroring for development and an ERROR-only stderr mirror for non-interactive
+(systemd timer) runs. Manages both global application logs and per-task log files with automatic
+ownership handling for systemd timer execution.
 
 Key responsibilities:
     - Initialize global log file with rotation, retention, and compression
+    - Mirror development logs (INFO+) or headless errors (ERROR+) to stderr
     - Create per-task log files filtered by task name
     - Handle file ownership when running as root via systemd
     - Respect log level and retention settings from `AppSettings`
@@ -41,6 +43,9 @@ def setup_logging(
     Removes any existing loguru handlers and installs new ones based on
     `settings`. Creates the log directory if needed. In development mode,
     adds a colorized console handler mirroring INFO+ messages to stderr.
+    Otherwise, when running non-interactively (`ARCHCARE_USER` set, as under
+    systemd timers), adds a plain console handler mirroring ERROR+ messages to
+    stderr so failures reach the systemd journal.
 
     Args:
         settings (AppSettings): Application settings containing log level,
@@ -59,6 +64,7 @@ def setup_logging(
     Side Effects:
         - Mutates global `loguru.logger` handlers
         - Creates `settings.log_dir` and log files
+        - May write ERROR+ records to stderr in non-interactive runs
         - May change file ownership via `UserContext.chown_if_root`
 
     See Also:
@@ -70,6 +76,8 @@ def setup_logging(
     # Remove default handler (stderr)
     logger.remove()
 
+    user_ctx = UserContext.from_env()
+
     # Add console handler (for CLI output)
     # Only show INFO and above in console
     if devel_mode:
@@ -79,6 +87,16 @@ def setup_logging(
             "<level>{message}</level>",
             level=LogLevel.INFO.value,
             colorize=True,
+        )
+    elif not user_ctx.is_interactive:
+        # Headless (systemd timer) runs: mirror ERROR+ to stderr so failures
+        # reach journald through StandardError=journal. No timestamp needed:
+        # journald adds one.
+        logger.add(
+            sys.stderr,
+            format="{level: <8} | {name}:{function}:{line} | {message}",
+            level=LogLevel.ERROR.value,
+            colorize=False,
         )
 
     # Ensure log directory exists
@@ -103,7 +121,7 @@ def setup_logging(
     logger.debug(f"Log level: {settings.log_level.value}")
 
     # Change ownership if running as root via systemd
-    UserContext.from_env().chown_if_root(settings.log_dir, log_file)
+    user_ctx.chown_if_root(settings.log_dir, log_file)
 
 
 def setup_task_logging(task_name: str, settings: AppSettings) -> int:

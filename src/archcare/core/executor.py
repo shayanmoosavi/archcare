@@ -192,6 +192,7 @@ class TaskExecutor:
 
         Raises:
             UnknownTaskError: If the specified task cannot be loaded from configurations.
+            TaskNotRegisteredError: If the specified task is not found in the static registry.
         """
         # Load task configuration
         tasks_config = self.config_loader.load_tasks()
@@ -239,6 +240,9 @@ class TaskExecutor:
         Returns:
             TaskResult | None: A skipped `TaskResult` if the execution was aborted/skipped,
                 or `None` if the task is enabled or the user decided to override and run.
+
+        Raises:
+            TaskNotRegisteredError: If the specified task is not found in the static registry.
         """
 
         if not task_config.enabled:
@@ -281,6 +285,9 @@ class TaskExecutor:
         Returns:
             TaskResult | None: A skipped `TaskResult` if the run was aborted, or `None` if the task
                 is due or the user wants to execute anyway.
+
+        Raises:
+            TaskNotRegisteredError: If the specified task is not found in the static registry.
         """
         scheduler = TaskScheduler(tasks_config, self.state)
         task_schedule_info = scheduler.get_schedule_info(task_name)
