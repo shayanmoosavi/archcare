@@ -444,6 +444,7 @@ archcare debug test-notification --severity warning
 
 - **Config errors**: `ConfigNotInitializedError` → CLI catches, suggests `archcare setup config`
 - **Task not found**: `TaskNotRegisteredError` (core) / `TaskNotFoundError` (services)
+- **CLI `task run` failures**: logged via Loguru before exiting 1, so errors reach `archcare.log` and — in non-interactive/systemd runs — stderr/journald through the `ERROR`+ handler in `setup_logging()`
 - **Validation errors**: Pydantic `ValidationError` caught in `ConfigLoader`, falls back to defaults
 - **OS errors**: Wrapped in `utils/system.py` → `CommandResult` with stdout/stderr/exit_code
 
