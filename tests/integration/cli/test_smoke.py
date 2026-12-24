@@ -10,6 +10,9 @@ nothing else is.
 
 from pathlib import Path
 
+import pytest
+from _pytest.monkeypatch import MonkeyPatch
+from loguru import logger
 from typer import Abort
 from typer.testing import CliRunner
 
@@ -186,11 +189,11 @@ class TestTaskRun:
         assert isinstance(result.exception, ConfigNotInitializedError)
         assert "not initialized" in str(result.exception)
 
-    def test_running_unregistered_task_fails_cleanly(self):
+    def test_running_unregistered_task_fails_cleanly(self, archcare_home: Path):
         """
         Confirms an unregistered task fails with a clean, handled error
-        (task.py's generic except Exception -> typer.Exit(1)) rather than
-        an unhandled crash.
+        (task.py's TaskNotRegisteredError handler -> typer.Exit(1)) rather than
+        an unhandled crash, and that the failure is recorded in archcare.log.
         """
         runner.invoke(app, ["setup", "config"])
 
@@ -202,6 +205,28 @@ class TestTaskRun:
         assert "No task registered" in result.stdout
         assert isinstance(result.exception, SystemExit)
         assert result.exit_code == 1
+
+        logger.complete()
+        log_file = archcare_home / ".local/state/archcare/logs/archcare.log"
+        log_text = log_file.read_text()
+        assert "Failed to run task 'cache-cleanup'" in log_text
+        assert "No task registered" in log_text
+
+    @pytest.mark.usefixtures("archcare_home")
+    def test_headless_failure_is_mirrored_to_stderr(self, monkeypatch: MonkeyPatch):
+        """
+        A non-interactive failure stays visible to systemd's journal despite muted Rich output.
+        """
+        runner.invoke(app, ["setup", "config"])
+        monkeypatch.setenv("ARCHCARE_USER", "archcare-timer")
+
+        result = runner.invoke(app, ["task", "run", "cache-cleanup"])
+
+        assert result.exit_code == 1
+        assert "Failed to run task" in result.stderr
+        assert "No task registered" in result.stderr
+        assert "Failed to run task" not in result.stdout
+        assert "No task registered" not in result.stdout
 
     def test_running_invalid_task_fails_cleanly(self):
         runner.invoke(app, ["setup", "config"])
