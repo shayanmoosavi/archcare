@@ -8,6 +8,7 @@ formatting CLI presentations.
 Modules:
     hardware: Query and monitor physical hardware metrics (CPU, disk, memory) via psutil.
     info_models: Frozen dataclasses returned by utils queries, including PackageUpdateInfo.
+    journal: Inspect and clean up the systemd journal with unprivileged reads and sudo writes.
     mirrorlist: Manage, backup, restore, update, and validate Arch Linux pacman mirrorlists.
     output: Emits beautifully formatted CLI console elements (panels, tables, status markers)
         using Rich.
@@ -47,6 +48,10 @@ Public API:
         and load averages.
     - [`get_memory_info`][]: Get comprehensive system memory information including virtual
         and swap memory.
+    - [`parse_journal_size`][]: Parse the byte size reported by `journalctl --disk-usage`.
+    - [`get_journal_disk_usage`][]: Measure current journal disk usage unprivileged.
+    - [`is_journal_persistent`][]: Check whether the persistent journal directory exists.
+    - [`vacuum_journal`][]: Rotate and vacuum the journal via sudo.
     - [`backup_file`][]: Create a timestamped backup of a file using sudo to ensure proper
         permissions.
     - [`restore_backup`][]: Restore a file from a backup to its original location using sudo.
@@ -95,6 +100,12 @@ See Also:
 
 from .hardware import get_cpu_info, get_disk_usage, get_memory_info
 from .info_models import PackageUpdateInfo
+from .journal import (
+    get_journal_disk_usage,
+    is_journal_persistent,
+    parse_journal_size,
+    vacuum_journal,
+)
 from .mirrorlist import (
     backup_file,
     delete_backups,
@@ -177,6 +188,7 @@ __all__ = [
     "format_bytes",
     "get_cpu_info",
     "get_disk_usage",
+    "get_journal_disk_usage",
     "get_latest_snapshot_id",
     "get_memory_info",
     "get_mirrorlist_info",
@@ -189,10 +201,12 @@ __all__ = [
     "get_systemd_failed_services",
     "has_interactive_terminal",
     "has_unread_arch_news",
+    "is_journal_persistent",
     "is_package_installed",
     "is_root",
     "is_valid_systemd_unit_name",
     "list_pacnew_files",
+    "parse_journal_size",
     "parse_pending_updates",
     "print_error",
     "print_header",
@@ -210,5 +224,6 @@ __all__ = [
     "run_systemctl",
     "snapshot_package_manifest",
     "update_mirrorlist",
+    "vacuum_journal",
     "validate_mirrorlist",
 ]

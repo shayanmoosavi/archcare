@@ -24,6 +24,7 @@ Public API:
     - Formatters (one per task, implementing the detail formatter port):
         - [`FailedServicesFormatter`][]
         - [`HealthCheckFormatter`][]
+        - [`JournalCleanupFormatter`][]
         - [`MaintenanceCheckFormatter`][]
         - [`MirrorlistUpdateFormatter`][]
         - [`SystemUpdateFormatter`][]
@@ -36,6 +37,7 @@ from .debug_presenter import DebugPresenter
 from .formatters import (
     FailedServicesFormatter,
     HealthCheckFormatter,
+    JournalCleanupFormatter,
     MaintenanceCheckFormatter,
     MirrorlistUpdateFormatter,
     SystemUpdateFormatter,
@@ -47,6 +49,7 @@ __all__ = [
     "DebugPresenter",
     "FailedServicesFormatter",
     "HealthCheckFormatter",
+    "JournalCleanupFormatter",
     "MaintenanceCheckFormatter",
     "MirrorlistUpdateFormatter",
     "SetupPresenter",

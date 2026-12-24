@@ -12,6 +12,7 @@ from archcare.cli.context import DEFAULT_TASK_REGISTRY
 from archcare.cli.presenters import (
     FailedServicesFormatter,
     HealthCheckFormatter,
+    JournalCleanupFormatter,
     MaintenanceCheckFormatter,
     MirrorlistUpdateFormatter,
     SystemUpdateFormatter,
@@ -21,6 +22,7 @@ from archcare.core.formatter import TaskDetailFormatter
 from archcare.tasks import (
     FailedServicesTask,
     HealthCheckTask,
+    JournalCleanupTask,
     MaintenanceCheckTask,
     MirrorlistUpdateTask,
     SystemUpdateTask,
@@ -33,6 +35,7 @@ class TestSystemUpdateRegistration:
         [
             "failed-services",
             "health-check",
+            "journal-cleanup",
             "maintenance-check",
             "mirrorlist-update",
             "system-update",
@@ -46,6 +49,7 @@ class TestSystemUpdateRegistration:
         [
             ("failed-services", FailedServicesTask, FailedServicesFormatter),
             ("health-check", HealthCheckTask, HealthCheckFormatter),
+            ("journal-cleanup", JournalCleanupTask, JournalCleanupFormatter),
             ("maintenance-check", MaintenanceCheckTask, MaintenanceCheckFormatter),
             ("mirrorlist-update", MirrorlistUpdateTask, MirrorlistUpdateFormatter),
             ("system-update", SystemUpdateTask, SystemUpdateFormatter),

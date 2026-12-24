@@ -24,6 +24,7 @@ from archcare.config.exceptions import (
 )
 from archcare.config.models import (
     HealthCheckSettings,
+    JournalCleanupSettings,
     MaintenanceCheckSettings,
     MirrorlistSettings,
     SystemUpdateSettings,
@@ -380,6 +381,9 @@ class TestMirrorlistSettings:
         with pytest.raises(ValidationError):
             MirrorlistSettings(backup_retention_count=value)
 
+    def test_app_settings_wires_it_in(self):
+        assert isinstance(AppSettings().mirrorlist, MirrorlistSettings)
+
 
 # ---------------------------------------------------------------------------
 # SystemUpdateSettings validators
@@ -430,6 +434,45 @@ class TestSystemUpdateSettings:
 
     def test_app_settings_wires_it_in(self):
         assert isinstance(AppSettings().system_update, SystemUpdateSettings)
+
+
+# ---------------------------------------------------------------------------
+# JournalCleanupSettings validators
+# ---------------------------------------------------------------------------
+
+
+class TestJournalCleanupSettings:
+    def test_defaults(self):
+        DEFAULT_VACUUM_DAYS = 7
+        DEFAULT_ROTATE_FIRST = True
+        DEFAULT_MIN_USAGE_MB = 100
+
+        settings = JournalCleanupSettings()
+
+        assert settings.vacuum_days == DEFAULT_VACUUM_DAYS
+        assert settings.rotate_first is DEFAULT_ROTATE_FIRST
+        assert settings.min_usage_mb == DEFAULT_MIN_USAGE_MB
+
+    @pytest.mark.parametrize("vacuum_days", [0, -1])
+    def test_vacuum_days_must_be_at_least_one(self, vacuum_days: int):
+        """`--vacuum-time=0d` would purge the whole journal, current boot included, so the
+        boundary is 1 rather than 0."""
+        with pytest.raises(ValidationError):
+            JournalCleanupSettings(vacuum_days=vacuum_days)
+
+    def test_vacuum_days_of_one_is_accepted(self):
+        assert JournalCleanupSettings(vacuum_days=1).vacuum_days == 1
+
+    def test_negative_min_usage_mb_rejected(self):
+        with pytest.raises(ValidationError):
+            JournalCleanupSettings(min_usage_mb=-1)
+
+    def test_zero_min_usage_mb_disables_the_gate(self):
+        """0 is meaningful: it disables the usage gate instead of raising."""
+        assert JournalCleanupSettings(min_usage_mb=0).min_usage_mb == 0
+
+    def test_app_settings_wires_it_in(self):
+        assert isinstance(AppSettings().journal_cleanup, JournalCleanupSettings)
 
 
 # ---------------------------------------------------------------------------
@@ -582,6 +625,9 @@ class TestHealthCheckSettings:
         assert s.disk_critical_percent == DEFAULT_DISK_CRITICAL
         assert s.disk_warning_percent == DEFAULT_DISK_WARNING
 
+    def test_app_settings_wires_it_in(self):
+        assert isinstance(AppSettings().health_check, HealthCheckSettings)
+
 
 # ---------------------------------------------------------------------------
 # MaintenanceCheckSettings validators
@@ -625,6 +671,9 @@ class TestMaintenanceCheckSettings:
             MaintenanceCheckSettings(
                 critical_threshold_days=critical, warning_threshold_days=warning
             )
+
+    def test_app_settings_wires_it_in(self):
+        assert isinstance(AppSettings().maintenance_check, MaintenanceCheckSettings)
 
 
 # ---------------------------------------------------------------------------

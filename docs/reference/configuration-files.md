@@ -133,13 +133,13 @@ Settings for the `health-check` task.
 
 Settings for the `system-update` task.
 
-| Key                               | Default | Valid values / description                                                                                         |
-| --------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
-| `min_repo_updates_threshold`      | `30`    | Minimum number of pending official repository updates required before the task runs. `0` = any update triggers it. |
-| `mirrorlist_stale_threshold_days` | `7`     | Mirrorlist age (in days) beyond which the task skips and suggests running `mirrorlist-update`.                     |
-| `cache_keep_versions`             | `2`     | Number of cached versions to keep per installed package (passed to `paccache -rk`).                                |
-| `cache_keep_uninstalled_versions` | `1`     | Number of cached versions to keep per uninstalled package (passed to `paccache -ruk`).                             |
-| `news_acknowledge_cooldown_minutes` | `30`  | Minutes between repeated news acknowledgement prompts for unread Arch news. `0` = ask every run.                   |
+| Key                                 | Default | Valid values / description                                                                                         |
+| ----------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `min_repo_updates_threshold`        | `30`    | Minimum number of pending official repository updates required before the task runs. `0` = any update triggers it. |
+| `mirrorlist_stale_threshold_days`   | `7`     | Mirrorlist age (in days) beyond which the task skips and suggests running `mirrorlist-update`.                     |
+| `cache_keep_versions`               | `2`     | Number of cached versions to keep per installed package (passed to `paccache -rk`).                                |
+| `cache_keep_uninstalled_versions`   | `1`     | Number of cached versions to keep per uninstalled package (passed to `paccache -ruk`).                             |
+| `news_acknowledge_cooldown_minutes` | `30`    | Minutes between repeated news acknowledgement prompts for unread Arch news. `0` = ask every run.                   |
 
 !!! tip
 
@@ -147,6 +147,36 @@ Settings for the `system-update` task.
     upgrade becomes uninstalled, and the `archcare task recover system-update` command can only
     reinstall it from the cache. Purging to `0` would delete the artifact that recovery path
     depends on.
+
+### `[journal_cleanup]`
+
+Settings for the `journal-cleanup` task (systemd journal rotation and vacuuming).
+
+| Key            | Default | Valid values / description                                                                                           |
+| -------------- | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `vacuum_days`  | `7`     | Remove journal entries older than this many days (`>= 1`); passed to `journalctl` as `--vacuum-time=<vacuum_days>d`. |
+| `rotate_first` | `true`  | Rotate active journal files (`--rotate`) before vacuuming so the active file can be reclaimed too.                   |
+| `min_usage_mb` | `100`   | Skip when journal disk usage is below this many MiB (`>= 0`); `0` disables the usage gate.                           |
+
+The task runs `journalctl [--rotate] --vacuum-time=<vacuum_days>d` through `sudo`, requesting sudo
+credentials once up front before any destructive action — vacuuming is irreversible. On systems
+with volatile journal storage (no persistent `/var/log/journal`), the task skips because vacuuming
+would only delete the current boot's logs.
+
+!!! note "The usage gate and `--force`"
+
+    `archcare task run journal-cleanup --force` bypasses only the schedule and disabled checks — it
+    does **not** bypass the `min_usage_mb` usage gate (nor the volatile-storage skip). Set
+    `min_usage_mb = 0` to run the vacuum on every invocation against a persistent journal.
+
+!!! note "Existing installations"
+
+    Existing `tasks.toml` files already contain a `[journal-cleanup]` section; make sure it is
+    present with `enabled = true`. After upgrading, re-run `sudo archcare setup timers` so
+    `archcare@.service` picks up the new `ReadWritePaths` journal entries
+    (`-/var/log/journal`, `-/run/log/journal`) required for root-run writes under
+    `ProtectSystem=strict`. The `[journal_cleanup]` settings table itself is optional — its defaults
+    apply when absent.
 
 ## `ignored-services.toml`
 
@@ -162,17 +192,18 @@ services = ["systemd-networkd-wait-online.service"]
 Managed entirely by Archcare — edit only with care (or while no run is in flight).
 One entry per task tracks its schedule and last outcome:
 
-| Field         | Type                              | Description                                                                                                                   |
-| ------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `last_run`    | <code>datetime &#124; null</code> | Timestamp of the most recent execution attempt                                                                                |
-| `last_status` | <code>string &#124; null</code>   | Outcome of the most recent run, one of: `success`, `failure`, `skipped`, `partial`                                            |
-| `next_due`    | <code>datetime &#124; null</code> | When the task should run next                                                                                                 |
-| `run_count`   | `int`                             | Total executions (default `0`)                                                                                                |
-| `last_error`  | <code>string &#124; null</code>   | Error message from the most recent failed run                                                                                 |
+| Field         | Type                              | Description                                                                                                                                                 |
+| ------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `last_run`    | <code>datetime &#124; null</code> | Timestamp of the most recent execution attempt                                                                                                              |
+| `last_status` | <code>string &#124; null</code>   | Outcome of the most recent run, one of: `success`, `failure`, `skipped`, `partial`                                                                          |
+| `next_due`    | <code>datetime &#124; null</code> | When the task should run next                                                                                                                               |
+| `run_count`   | `int`                             | Total executions (default `0`)                                                                                                                              |
+| `last_error`  | <code>string &#124; null</code>   | Error message from the most recent failed run                                                                                                               |
 | `skip_reason` | <code>string &#124; null</code>   | Why the last run was skipped, one of: `no_work_needed`, `disabled`, `dependency_failed`, `user_cancelled`, `not_due`, `mirrorlist_stale`, `reboot_required` |
 
 Scheduling rule: on a successful run, `next_due` becomes `last_run + frequency` days;
-on a skip or failure it is preserved, so an overdue task stays overdue.
+on a skip or failure it is preserved, so an overdue task stays overdue. A first run
+that fails or is blocked records `now()` so the task stays due for the next tick.
 
 ## Related pages
 

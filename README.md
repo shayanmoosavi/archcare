@@ -25,7 +25,8 @@ well-defined footprint:
   `~/.local/state/archcare/`. Nothing else on disk is modified outside the explicit task actions
   below.
 - **Where it needs sudo** — installing systemd timers (`archcare setup timers`), replacing
-  `/etc/pacman.d/mirrorlist` during a mirrorlist update, and running `system-update`.
+  `/etc/pacman.d/mirrorlist` during a mirrorlist update, running `system-update`, and vacuuming
+  the systemd journal during a `journal-cleanup` run.
 - **Safety rails** — `archcare setup config` never overwrites existing configuration files, and
   mirrorlist updates create a backup first, rolling back automatically if `reflector` fails.
 
@@ -36,6 +37,8 @@ well-defined footprint:
 - **`health-check`** — disk, memory, CPU, filesystem, and pacman-database health in one pass
 - **`mirrorlist-update`** — refreshes `/etc/pacman.d/mirrorlist` via `reflector`, with automatic
   backup and rollback on failure
+- **`journal-cleanup`** — rotates and vacuums old systemd journal entries via `journalctl`, gated
+  by a disk-usage threshold, with configurable retention and one upfront sudo prompt
 - **`system-update`** — full system upgrade via `pacman -Syu` and `paru -Sua`, with pre-flight
   checks (fresh mirrorlist, no unread Arch news, no pending reboot), interactive confirmation,
   and a manual recovery path
@@ -416,7 +419,7 @@ section of the Contributing guide explains the reasoning behind the split.
     - [x] health-check
     - [x] mirrorlist-update
     - [x] system-update
-    - [ ] journal-cleanup
+    - [x] journal-cleanup
     - [ ] orphan-removal
     - [ ] pacnew-review
     - [ ] btrfs-scrub

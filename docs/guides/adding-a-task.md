@@ -31,7 +31,7 @@ task.
 | 5   | `src/archcare/cli/presenters/formatters.py` | `MyTaskFormatter`                                                  | cli    |
 | 6   | `src/archcare/cli/presenters/__init__.py`   | `MyTaskFormatter` export                                           | cli    |
 | 7   | `src/archcare/cli/context.py`               | `TaskDescriptor("my-task", MyTask, MyTaskFormatter)`               | cli    |
-| 8   | `src/archcare/config/defaults.py`           | `TaskConfig` row in `_AUTOMATIC_TASKS` or `_MANUAL_TASKS`          | config |
+| 8   | `src/archcare/config/defaults.py`           | `TaskConfig` row in `_AUTOMATED_TASKS` or `_MANUAL_TASKS`          | config |
 | 9   | `tests/unit/tasks/test_my_task.py`          | unit tests                                                         | tests  |
 | 10  | `tests/integration/tasks/test_my_task.py`   | integration tests                                                  | tests  |
 
@@ -523,7 +523,8 @@ When `should_run()` returns `(False, ..., SkipReason.NO_WORK_NEEDED)`, the task 
 the scheduler treats it as a successful cycle — `next_due` is advanced by `frequency` days.
 This prevents a task that finds no work from becoming permanently overdue after its first
 real run. Only `DISABLED` clears `next_due` entirely; other skip reasons preserve the
-existing `next_due`.
+existing `next_due`, and when no schedule exists yet (a first run that fails or is
+blocked) the executor records `now()` so the task stays due for the next tick.
 
 ## Pitfalls
 

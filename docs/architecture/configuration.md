@@ -113,6 +113,7 @@ groups, and is the source of every computed path on the system.
 | `maintenance_check`  | [`MaintenanceCheckSettings`][archcare.config.models.MaintenanceCheckSettings] | model defaults | Settings specific to the `maintenance-check` task                   |
 | `health_check`       | [`HealthCheckSettings`][archcare.config.models.HealthCheckSettings]           | model defaults | Settings specific to the `health-check` task                        |
 | `system_update`      | [`SystemUpdateSettings`][archcare.config.models.SystemUpdateSettings]         | model defaults | Settings specific to the `system-update` task                       |
+| `journal_cleanup`    | [`JournalCleanupSettings`][archcare.config.models.JournalCleanupSettings]     | model defaults | Settings specific to the `journal-cleanup` task                     |
 
 The path properties (`home_dir`, `config_dir`, `state_file`, `log_dir`, `report_dir`,
 `recovery_dir`) are computed, excluded from serialization, and covered [above](#the-file-map).
@@ -144,6 +145,12 @@ count defaults to `1` precisely so the `task recover` reinstall path keeps its a
 `mirrorlist_stale_threshold_days` (the staleness gate that blocks an upgrade after
 `mirrorlist-update` has been neglected).
 
+[`JournalCleanupSettings`][archcare.config.models.JournalCleanupSettings] configures the
+`journal-cleanup` task: `vacuum_days` (retention window passed to `journalctl` as
+`--vacuum-time=<vacuum_days>d`, minimum `1` so the current boot is never purged), `rotate_first`
+(whether to pass `--rotate` before vacuuming so the active journal file can also be reclaimed), and
+`min_usage_mb` (the `should_run()` disk-usage gate in MiB; `0` disables the gate).
+
 ### `ignored-services.toml` — what to forgive
 
 [`IgnoredServicesConfig`][archcare.config.models.IgnoredServicesConfig] is the list of systemd units
@@ -158,15 +165,15 @@ question at run time.
 
 [`TaskState`][archcare.config.models.TaskState] is the per-task execution record — seven fields:
 
-| Field              | Type                                                                    | Meaning                                                                                                               |
-| ------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `last_run`         | <code>datetime &#124; None</code>                                       | Timestamp of last execution                                                                                           |
-| `last_status`      | <code>[TaskStatus][archcare.config.enums.TaskStatus] &#124; None</code> | Outcome of last execution                                                                                             |
-| `next_due`         | <code>datetime &#124; None</code>                                       | `now()` + `frequency` days; set on success / `NO_WORK_NEEDED`, preserved on other skip/failure, cleared on `DISABLED` |
-| `run_count`        | `int`                                                                   | Total executions (`>=0`)                                                                                              |
-| `last_error`       | <code>str &#124; None</code>                                            | Error message when `last_status` is `FAILURE`                                                                         |
-| `skip_reason`      | <code>[SkipReason][archcare.config.enums.SkipReason] &#124; None</code> | Reason when `last_status` is `SKIPPED`                                                                                |
-| `last_news_prompt` | <code>datetime &#124; None</code>                                       | Last time the user was prompted to acknowledge Arch news (`system-update` cooldown gate)                              |
+| Field              | Type                                                                    | Meaning                                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `last_run`         | <code>datetime &#124; None</code>                                       | Timestamp of last execution                                                                                                                                                       |
+| `last_status`      | <code>[TaskStatus][archcare.config.enums.TaskStatus] &#124; None</code> | Outcome of last execution                                                                                                                                                         |
+| `next_due`         | <code>datetime &#124; None</code>                                       | `now()` + `frequency` days; set on success / `NO_WORK_NEEDED`, preserved on other skip/failure (a first blocked or failed run records `now()` to stay due), cleared on `DISABLED` |
+| `run_count`        | `int`                                                                   | Total executions (`>=0`)                                                                                                                                                          |
+| `last_error`       | <code>str &#124; None</code>                                            | Error message when `last_status` is `FAILURE`                                                                                                                                     |
+| `skip_reason`      | <code>[SkipReason][archcare.config.enums.SkipReason] &#124; None</code> | Reason when `last_status` is `SKIPPED`                                                                                                                                            |
+| `last_news_prompt` | <code>datetime &#124; None</code>                                       | Last time the user was prompted to acknowledge Arch news (`system-update` cooldown gate)                                                                                          |
 
 Datetimes serialize as ISO 8601 strings in `state.json` and are parsed back on startup.
 [`AppState`][archcare.config.models.AppState] is the root document: a

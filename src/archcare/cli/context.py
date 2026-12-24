@@ -24,6 +24,7 @@ from archcare.cli.interaction import CliInteraction
 from archcare.cli.presenters import (
     FailedServicesFormatter,
     HealthCheckFormatter,
+    JournalCleanupFormatter,
     MaintenanceCheckFormatter,
     MirrorlistUpdateFormatter,
     SystemUpdateFormatter,
@@ -36,6 +37,7 @@ from archcare.services.exceptions import ConfigNotInitializedError
 from archcare.tasks import (
     FailedServicesTask,
     HealthCheckTask,
+    JournalCleanupTask,
     MaintenanceCheckTask,
     MirrorlistUpdateTask,
     SystemUpdateTask,
@@ -47,6 +49,7 @@ DEFAULT_TASK_REGISTRY = TaskRegistry(
     (
         TaskDescriptor("failed-services", FailedServicesTask, FailedServicesFormatter),
         TaskDescriptor("health-check", HealthCheckTask, HealthCheckFormatter),
+        TaskDescriptor("journal-cleanup", JournalCleanupTask, JournalCleanupFormatter),
         TaskDescriptor("mirrorlist-update", MirrorlistUpdateTask, MirrorlistUpdateFormatter),
         TaskDescriptor("maintenance-check", MaintenanceCheckTask, MaintenanceCheckFormatter),
         TaskDescriptor("system-update", SystemUpdateTask, SystemUpdateFormatter),

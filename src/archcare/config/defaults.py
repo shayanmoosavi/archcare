@@ -9,7 +9,8 @@ well-documented.
 
 The generated files are:
     - `tasks.toml` - Defines all maintenance tasks with their type, frequency, and description
-    - `settings.toml` - Global settings and per-task configuration (mirrorlist, maintenance_check)
+    - `settings.toml` - Global settings and per-task configuration (mirrorlist, maintenance_check,
+       health_check, system_update, journal_cleanup)
     - `ignored-services.toml` - List of systemd units to exclude from `failed-services` check
 
 Each builder returns a `tomlkit.TOMLDocument` that can be written directly to disk.
@@ -252,6 +253,8 @@ def build_settings_toml() -> TOMLDocument:
         True
         >>> "system_update" in toml_str
         True
+        >>> "journal_cleanup" in toml_str
+        True
     """
     SECTION_RULE = "=" * 60
     data: dict[str, Any] = AppSettings().model_dump(exclude={"user"}, exclude_computed_fields=True)
@@ -309,6 +312,13 @@ def build_settings_toml() -> TOMLDocument:
     system_update_section = table()
     system_update_section.update(data["system_update"])
     doc.add("system_update", system_update_section)
+    doc.add(nl())
+
+    doc.add(comment("Journal Cleanup Settings"))
+    doc.add(comment(SECTION_RULE))
+    journal_cleanup_section = table()
+    journal_cleanup_section.update(data["journal_cleanup"])
+    doc.add("journal_cleanup", journal_cleanup_section)
 
     return doc
 

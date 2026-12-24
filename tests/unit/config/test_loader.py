@@ -395,6 +395,42 @@ warning_threshold_days = 7
 
         assert settings == default_settings
 
+    def test_parses_journal_cleanup_section(self, loader: ConfigLoader, config_dir: Path):
+        """Without a loader mapping this section would be silently ignored."""
+        EXPECTED_VACUUM_DAYS = 14
+        EXPECTED_MIN_USAGE_MB = 250
+
+        _w(
+            config_dir / "settings.toml",
+            """\
+[journal_cleanup]
+vacuum_days = 14
+rotate_first = false
+min_usage_mb = 250
+""",
+        )
+
+        settings = loader.load_settings()
+
+        assert settings.journal_cleanup.vacuum_days == EXPECTED_VACUUM_DAYS
+        assert settings.journal_cleanup.rotate_first is False
+        assert settings.journal_cleanup.min_usage_mb == EXPECTED_MIN_USAGE_MB
+
+    def test_invalid_journal_cleanup_falls_back_to_defaults(
+        self, loader: ConfigLoader, config_dir: Path
+    ):
+        _w(
+            config_dir / "settings.toml",
+            """\
+[journal_cleanup]
+vacuum_days = 0
+""",
+        )
+
+        settings = loader.load_settings()
+
+        assert settings == loader.load_default_settings()
+
     def test_updates_cached_settings_after_loading(self, loader: ConfigLoader, config_dir: Path):
         TEST_LOG_RETENTION = 99
         _w(config_dir / "settings.toml", f"log_retention_days = {TEST_LOG_RETENTION}\n")

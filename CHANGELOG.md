@@ -1,3 +1,25 @@
+## v0.9.0 (2026-12-24)
+
+### Feat
+
+- **cli**: enhance troubleshooting by logging the error before exitting non-zero
+- **logging**: add log handler for non-interactive task runs
+- **services**: add journald paths to systemd service template's `ReadWritePaths` variable
+- **cli**: register the task in the registry
+- **tasks**: implement `journal-cleanup` task
+- **presenters**: add journal cleanup detail formatter
+- **core**: add journal cleanup task details
+- **config**: add journal cleanup settings
+- **utils**: add journal cleanup helpers
+
+### Fix
+
+- **executor**: fix next due calculation logic for first-run tasks
+
+### Refactor
+
+- **services**: extract required packages to a constant mapping
+
 ## v0.8.0 (2026-10-24)
 
 ### Feat

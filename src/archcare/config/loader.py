@@ -33,6 +33,7 @@ from .models import (
     AppState,
     HealthCheckSettings,
     IgnoredServicesConfig,
+    JournalCleanupSettings,
     MaintenanceCheckSettings,
     MirrorlistSettings,
     SystemUpdateSettings,
@@ -365,6 +366,7 @@ class ConfigLoader:
                 "maintenance_check": MaintenanceCheckSettings,
                 "health_check": HealthCheckSettings,
                 "system_update": SystemUpdateSettings,
+                "journal_cleanup": JournalCleanupSettings,
             }
 
             # Copy global settings

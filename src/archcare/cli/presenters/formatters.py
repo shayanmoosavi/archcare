@@ -14,6 +14,7 @@ Formatters provided:
 
 - [`FailedServicesFormatter`][]: failed systemd units, with log excerpts
 - [`HealthCheckFormatter`][]: health issues plus system resource summary
+- [`JournalCleanupFormatter`][]: journal retention, rotation, and reclaimed disk space
 - [`MirrorlistUpdateFormatter`][]: mirror count changes, backup path, previous update time
 - [`MaintenanceCheckFormatter`][]: tasks needing attention plus schedule summary
 - [`SystemUpdateFormatter`][]: upgrade counts, AUR build failures, removals, `.pacnew` files,
@@ -32,6 +33,7 @@ from archcare.core import (
     HealthCheckDetails,
     HealthCheckSummary,
     IssueSeverity,
+    JournalCleanupDetails,
     MaintenanceCheckDetails,
     MaintenanceCheckSummary,
     MirrorlistUpdateDetails,
@@ -76,10 +78,10 @@ class FailedServicesFormatter:
         lines.append(f"[red]   Requiring attention: {details.actual_failures}[/red]")
         lines.append(f"[dim]  Ignored: {details.ignored}[/dim]")
 
-        if details.failed_services:
+        if failures := details.failed_services:
             lines.append("\n[bold]Failed Services:[/bold]")
 
-            self._add_failure_details(details.failed_services, lines)
+            self._add_failure_details(failures, lines)
 
         return lines
 
@@ -198,6 +200,62 @@ class HealthCheckFormatter:
         lines.append(f"  System Uptime: {summary.uptime}")
 
 
+class JournalCleanupFormatter:
+    """
+    Formats details for the `journal-cleanup` task.
+
+    Renders the retention window, the rotation that let the vacuum reclaim the active journal file,
+    and — when the usage was measurable — the journal size before and after the cleanup together
+    with the space reclaimed. Unmeasurable usage is omitted rather than reported as a failure, since
+    it reflects a reporting limitation of `journalctl --disk-usage`.
+
+    See also:
+        - [`TaskRegistry`][archcare.core.task_registry.TaskRegistry]: The place where the formatters
+            get registered
+        - [`render_run`][archcare.cli.presenters.task_presenter.TaskPresenter.render_run]: The
+            method which uses this presenter
+        - [`JournalCleanupTask`][archcare.tasks.journal_cleanup.JournalCleanupTask]: The task that
+            this formatter renders the details for
+        - [`format_bytes`][archcare.utils.system.format_bytes]: Renders the raw byte counts as
+            human-readable sizes
+    """
+
+    def format(self, details: JournalCleanupDetails) -> list[str]:
+        """
+        Render `journal-cleanup` task details as Rich-markup lines.
+
+        Args:
+            details (JournalCleanupDetails): Retention and rotation flags plus the before/after
+                journal usage (and freed bytes) from the `journal-cleanup` run.
+
+        Returns:
+            (list[str]): Rich-markup lines: the retention window, the rotation line when the active
+                journal was rotated, and the usage transition (with freed space) when both
+                measurements are known — or just the before figure when only that one is. No usage
+                line is emitted when both measurements are unavailable.
+        """
+        lines = [f"  Retention: {details.vacuum_days} days"]
+
+        if details.rotated:
+            lines.append("  Rotated active journal: yes")
+
+        if (before := details.usage_before_bytes) is not None:
+            if (after := details.usage_after_bytes) is not None:
+                freed = (
+                    details.bytes_freed
+                    if details.bytes_freed is not None
+                    else max(before - after, 0)
+                )
+                lines.append(
+                    f"  Usage: {format_bytes(before)} -> {format_bytes(after)} "
+                    f"({format_bytes(freed)} freed)"
+                )
+            else:
+                lines.append(f"  Usage before: {format_bytes(before)}")
+
+        return lines
+
+
 class MirrorlistUpdateFormatter:
     """
     Formats details for the `mirrorlist-update` task.
@@ -229,11 +287,13 @@ class MirrorlistUpdateFormatter:
         """
         lines = []
 
-        if details.old_mirrors is not None and details.new_mirrors is not None:
-            lines.append(f"  Mirrors: {details.old_mirrors} → {details.new_mirrors}")
+        if (old_mirrors := details.old_mirrors) is not None and (
+            new_mirrors := details.new_mirrors
+        ) is not None:
+            lines.append(f"  Mirrors: {old_mirrors} → {new_mirrors}")
 
-        if details.backup_path:
-            lines.append(f"  Backup: {details.backup_path}")
+        if backup_path := details.backup_path:
+            lines.append(f"  Backup: {backup_path}")
 
         if last_modified := details.old_info.last_modified:
             lines.append(f"  Previous update: {last_modified}")
@@ -353,17 +413,17 @@ class SystemUpdateFormatter:
         if counts := self._format_counts(details):
             lines.append(counts)
 
-        if details.aur_packages_failed:
+        if aur_failures := details.aur_packages_failed:
             lines.append("\n[bold yellow]AUR build failures:[/bold yellow]")
-            lines.extend(f"  • [yellow]{pkg}[/yellow]" for pkg in details.aur_packages_failed)
+            lines.extend(f"  • [yellow]{pkg}[/yellow]" for pkg in aur_failures)
 
-        if details.packages_removed:
+        if removed := details.packages_removed:
             lines.append("\n[bold]Packages removed:[/bold]")
-            lines.extend(f"  • {pkg}" for pkg in details.packages_removed)
+            lines.extend(f"  • {pkg}" for pkg in removed)
 
-        if details.pacnew_files:
+        if pacnew_files := details.pacnew_files:
             lines.append("\n[bold].pacnew files (review manually):[/bold]")
-            lines.extend(f"  • {path}" for path in details.pacnew_files)
+            lines.extend(f"  • {path}" for path in pacnew_files)
 
         if (snapshot_id := details.pre_update_snapshot_id) is not None:
             lines.append(

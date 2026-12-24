@@ -10,6 +10,7 @@ from archcare.core import (
     HealthCheckDetails,
     HealthCheckSummary,
     IssueSeverity,
+    JournalCleanupDetails,
     MaintenanceCheckDetails,
     MaintenanceCheckSummary,
     MaintenanceIssue,
@@ -483,3 +484,47 @@ class TestSystemUpdateDetails:
         assert first.aur_packages_failed is not second.aur_packages_failed
         assert first.packages_removed is not second.packages_removed
         assert first.pacnew_files is not second.pacnew_files
+
+
+# ---------------------------------------------------------------------------
+# JournalCleanupDetails
+# ---------------------------------------------------------------------------
+
+
+class TestJournalCleanupDetails:
+    def test_defaults(self):
+        DEFAULT_VACUUM_DAYS = 7
+
+        details = JournalCleanupDetails()
+
+        assert details.vacuum_days == DEFAULT_VACUUM_DAYS
+        assert details.rotated is True
+        assert details.usage_before_bytes is None
+        assert details.usage_after_bytes is None
+        assert details.bytes_freed is None
+
+    def test_custom_values(self):
+        VACUUM_DAYS = 14
+        USAGE_BEFORE_BYTES = 1_073_741_824
+        USAGE_AFTER_BYTES = 268_435_456
+        BYTES_FREED = 805_306_368
+
+        details = JournalCleanupDetails(
+            vacuum_days=VACUUM_DAYS,
+            rotated=False,
+            usage_before_bytes=USAGE_BEFORE_BYTES,
+            usage_after_bytes=USAGE_AFTER_BYTES,
+            bytes_freed=BYTES_FREED,
+        )
+
+        assert details.vacuum_days == VACUUM_DAYS
+        assert details.rotated is False
+        assert details.usage_before_bytes == USAGE_BEFORE_BYTES
+        assert details.usage_after_bytes == USAGE_AFTER_BYTES
+        assert details.bytes_freed == BYTES_FREED
+
+    def test_is_frozen(self):
+        details = JournalCleanupDetails()
+
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            details.vacuum_days = 30  # ty:ignore[invalid-assignment]

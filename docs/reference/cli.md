@@ -183,6 +183,12 @@ archcare logs failed-services    # Task-specific logs
 
 Log files live under `~/.local/state/archcare/logs/`.
 
+Every failure from `archcare task run` is written to `archcare.log`. Non-interactive runs (such as
+systemd timers, where `ARCHCARE_USER` is set) also mirror `ERROR`+ records to stderr without color.
+Systemd forwards stderr to the journal (`StandardError=journal`), so
+`journalctl -u archcare@<task_name>` shows the application error alongside the unit's exit status.
+Successful timer runs stay quiet in the journal.
+
 ## `archcare debug`
 
 ### `debug test-notification`

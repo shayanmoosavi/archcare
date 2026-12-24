@@ -49,6 +49,15 @@ class TestBuildSettingsToml:
             defaults.system_update.cache_keep_uninstalled_versions
         )
 
+    def test_journal_cleanup_section_matches_appsettings_defaults(self):
+        """The [journal_cleanup] section is built from the model, never re-typed."""
+        doc = build_settings_toml()
+        defaults = AppSettings()
+
+        assert doc["journal_cleanup"]["vacuum_days"] == defaults.journal_cleanup.vacuum_days
+        assert doc["journal_cleanup"]["rotate_first"] is defaults.journal_cleanup.rotate_first
+        assert doc["journal_cleanup"]["min_usage_mb"] == defaults.journal_cleanup.min_usage_mb
+
     def test_produces_valid_toml_that_round_trips(self):
         doc = build_settings_toml()
         reparsed = tomlkit.parse(tomlkit.dumps(doc))
