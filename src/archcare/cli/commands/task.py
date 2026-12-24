@@ -16,8 +16,10 @@ See also:
 from typing import Annotated
 
 import typer
+from loguru import logger
 
 from archcare.cli.presenters import TaskPresenter
+from archcare.core.exceptions import TaskNotRegisteredError
 from archcare.services import TaskService
 from archcare.services.exceptions import (
     InvalidTasksFileError,
@@ -76,9 +78,10 @@ def run(
     Sets up logging, then delegates to [`TaskService.run_task`][] and renders the resulting
     [`TaskRunResponse`][archcare.services.responses.TaskRunResponse] via
     [`TaskPresenter.render_run`][]. Catches `InvalidTasksFileError` (empty file),
-    `TaskNotFoundError`, `typer.Abort`, and a generic fallback — each rendered via the matching
-    presenter helper and converted into a non-zero exit. The final exit code reflects the task
-    outcome: `0` for success/partial/skipped, `1` for failure.
+    `TaskNotFoundError`, `TaskNotRegisteredError`, `typer.Abort`, and a generic fallback — each
+    failure is logged (so it reaches `archcare.log`, and stderr/journald for non-interactive runs),
+    rendered via the matching presenter helper, and converted into a non-zero exit. The final exit
+    code reflects the task outcome: `0` for success/partial/skipped, `1` for failure.
 
     Args:
         ctx (typer.Context): Typer context whose `obj` is an
@@ -93,15 +96,23 @@ def run(
     try:
         response = _service(ctx).run_task(task_name, force)
     except InvalidTasksFileError as e:
+        logger.error(f"Failed to run task {task_name!r}: {e}")
         presenter.empty()
         raise typer.Exit(1) from e
     except TaskNotFoundError as e:
+        logger.error(f"Failed to run task {task_name!r}: {e}")
         presenter.not_found(task_name)
         raise typer.Exit(1) from e
+    except TaskNotRegisteredError as e:
+        logger.error(f"Failed to run task {task_name!r}: {e}")
+        presenter.error(f"Failed to run task {task_name!r}: {e}")
+        raise typer.Exit(1) from e
     except typer.Abort as e:
+        logger.warning(f"Task run aborted: {task_name!r}")
         presenter.aborted(task_name)
         raise typer.Exit(1) from e
     except Exception as e:
+        logger.exception(f"Failed to run task {task_name!r}: {e}")
         # is_interactive isn't known here since the error happened before
         # the service could compute it - default to interactive formatting.
         presenter.error(f"Failed to run task {task_name!r}: {e}")
